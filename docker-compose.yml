@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: spotify-account-postgres
+    environment:
+      POSTGRES_DB: spotify_account_data
+      POSTGRES_USER: spotify_user
+      POSTGRES_PASSWORD: spotify_password
+    ports:
+      - "5433:5432"
+    volumes:
+      - spotify_account_data:/var/lib/postgresql/data
+      - ./schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U spotify_user -d spotify_account_data"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  spotify_account_data:
+    driver: local
