@@ -288,3 +288,61 @@ GROUP BY p.id, p.name, p.last_modified_date;
 CREATE INDEX IF NOT EXISTS idx_playlist_listening_stats_id ON playlist_listening_stats(playlist_id);
 CREATE INDEX IF NOT EXISTS idx_playlist_listening_stats_hours ON playlist_listening_stats(total_hours DESC NULLS LAST);
 CREATE INDEX IF NOT EXISTS idx_playlist_listening_stats_name ON playlist_listening_stats(playlist_name);
+
+-- ==============================================================================
+-- KAGGLE SCHEMA - External datasets from Kaggle
+-- ==============================================================================
+
+CREATE SCHEMA IF NOT EXISTS kaggle;
+
+-- Spotify songs dataset with audio features and lyrics
+-- Source: Kaggle dataset (final_dataset_V4.csv)
+CREATE TABLE IF NOT EXISTS kaggle.spotify_songs (
+    id SERIAL PRIMARY KEY,
+    artist_name VARCHAR(500),
+    song_name VARCHAR(500),
+    language VARCHAR(50),
+    lyrics TEXT,
+    genres VARCHAR(500),
+    artist_popularity FLOAT,
+    acousticness FLOAT,
+    danceability FLOAT,
+    energy FLOAT,
+    instrumentalness FLOAT,
+    key INTEGER,
+    liveness FLOAT,
+    loudness FLOAT,
+    mode INTEGER,
+    speechiness FLOAT,
+    tempo FLOAT,
+    time_signature FLOAT,
+    valence FLOAT,
+    duration_ms INTEGER,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Indexes for spotify_songs
+CREATE INDEX IF NOT EXISTS idx_kaggle_spotify_songs_artist ON kaggle.spotify_songs(artist_name);
+CREATE INDEX IF NOT EXISTS idx_kaggle_spotify_songs_song ON kaggle.spotify_songs(song_name);
+CREATE INDEX IF NOT EXISTS idx_kaggle_spotify_songs_language ON kaggle.spotify_songs(language);
+CREATE INDEX IF NOT EXISTS idx_kaggle_spotify_songs_genres ON kaggle.spotify_songs(genres);
+
+-- Movies dataset
+-- Source: Kaggle dataset (movies.xls)
+CREATE TABLE IF NOT EXISTS kaggle.movies (
+    id SERIAL PRIMARY KEY,
+    tmdb_id INTEGER,
+    title VARCHAR(500),
+    overview TEXT,
+    release_date DATE,
+    popularity FLOAT,
+    vote_average FLOAT,
+    vote_count INTEGER,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Indexes for movies
+CREATE INDEX IF NOT EXISTS idx_kaggle_movies_title ON kaggle.movies(title);
+CREATE INDEX IF NOT EXISTS idx_kaggle_movies_release_date ON kaggle.movies(release_date);
+CREATE INDEX IF NOT EXISTS idx_kaggle_movies_popularity ON kaggle.movies(popularity DESC);
+CREATE INDEX IF NOT EXISTS idx_kaggle_movies_vote_average ON kaggle.movies(vote_average DESC);

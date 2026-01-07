@@ -10,6 +10,7 @@ import os
 import sys
 import json
 import glob
+import csv
 from datetime import datetime
 from typing import List, Dict, Any, Optional
 from pathlib import Path
@@ -715,6 +716,204 @@ class SpotifyAccountDataLoader:
         self.conn.commit()
         print(f"  {filename} loaded successfully")
         return True
+
+    def load_kaggle_spotify_songs(self, csv_path: str) -> int:
+        """Load Kaggle Spotify songs dataset with audio features and lyrics"""
+        print("\n" + "=" * 60)
+        print("Loading Kaggle Spotify songs dataset...")
+        print("=" * 60)
+
+        file_path = Path(csv_path)
+        if not file_path.exists():
+            print(f"  {csv_path} not found, skipping...")
+            return 0
+
+        total_records = 0
+        batch_size = 10000
+        records = []
+
+        with open(file_path, 'r', encoding='utf-8') as f:
+            reader = csv.DictReader(f)
+
+            for row in reader:
+                # Convert numeric fields, handling empty strings
+                def safe_float(val):
+                    try:
+                        return float(val) if val else None
+                    except (ValueError, TypeError):
+                        return None
+
+                def safe_int(val):
+                    try:
+                        return int(float(val)) if val else None
+                    except (ValueError, TypeError):
+                        return None
+
+                records.append((
+                    row.get('artist_name'),
+                    row.get('song_name'),
+                    row.get('language'),
+                    row.get('lyrics'),
+                    row.get('genres'),
+                    safe_float(row.get('new_artist_popularity')),
+                    safe_float(row.get('acousticness')),
+                    safe_float(row.get('danceability')),
+                    safe_float(row.get('energy')),
+                    safe_float(row.get('instrumentalness')),
+                    safe_int(row.get('key')),
+                    safe_float(row.get('liveness')),
+                    safe_float(row.get('loudness')),
+                    safe_int(row.get('mode')),
+                    safe_float(row.get('speechiness')),
+                    safe_float(row.get('tempo')),
+                    safe_float(row.get('time_signature')),
+                    safe_float(row.get('valence')),
+                    safe_int(row.get('duration_ms')),
+                ))
+
+                # Batch insert
+                if len(records) >= batch_size:
+                    with self.conn.cursor() as cur:
+                        execute_values(
+                            cur,
+                            """
+                            INSERT INTO kaggle.spotify_songs (
+                                artist_name, song_name, language, lyrics, genres,
+                                artist_popularity, acousticness, danceability, energy,
+                                instrumentalness, key, liveness, loudness, mode,
+                                speechiness, tempo, time_signature, valence, duration_ms
+                            )
+                            VALUES %s
+                            """,
+                            records
+                        )
+                    self.conn.commit()
+                    total_records += len(records)
+                    print(f"    Loaded {total_records:,} records...")
+                    records = []
+
+        # Insert remaining records
+        if records:
+            with self.conn.cursor() as cur:
+                execute_values(
+                    cur,
+                    """
+                    INSERT INTO kaggle.spotify_songs (
+                        artist_name, song_name, language, lyrics, genres,
+                        artist_popularity, acousticness, danceability, energy,
+                        instrumentalness, key, liveness, loudness, mode,
+                        speechiness, tempo, time_signature, valence, duration_ms
+                    )
+                    VALUES %s
+                    """,
+                    records
+                )
+            self.conn.commit()
+            total_records += len(records)
+
+        print(f"\n  Total Kaggle Spotify songs loaded: {total_records:,}")
+        return total_records
+
+    def load_kaggle_movies(self, csv_path: str) -> int:
+        """Load Kaggle movies dataset"""
+        print("\n" + "=" * 60)
+        print("Loading Kaggle movies dataset...")
+        print("=" * 60)
+
+        file_path = Path(csv_path)
+        if not file_path.exists():
+            print(f"  {csv_path} not found, skipping...")
+            return 0
+
+        records = []
+
+        with open(file_path, 'r', encoding='utf-8') as f:
+            reader = csv.DictReader(f)
+
+            for row in reader:
+                # Parse release date
+                release_date = None
+                if row.get('release_date'):
+                    try:
+                        release_date = datetime.strptime(row['release_date'], "%Y-%m-%d").date()
+                    except (ValueError, TypeError):
+                        pass
+
+                # Convert numeric fields
+                def safe_float(val):
+                    try:
+                        return float(val) if val else None
+                    except (ValueError, TypeError):
+                        return None
+
+                def safe_int(val):
+                    try:
+                        return int(float(val)) if val else None
+                    except (ValueError, TypeError):
+                        return None
+
+                records.append((
+                    safe_int(row.get('id')),
+                    row.get('title'),
+                    row.get('overview'),
+                    release_date,
+                    safe_float(row.get('popularity')),
+                    safe_float(row.get('vote_average')),
+                    safe_int(row.get('vote_count')),
+                ))
+
+        if records:
+            with self.conn.cursor() as cur:
+                execute_values(
+                    cur,
+                    """
+                    INSERT INTO kaggle.movies (
+                        tmdb_id, title, overview, release_date,
+                        popularity, vote_average, vote_count
+                    )
+                    VALUES %s
+                    """,
+                    records
+                )
+            self.conn.commit()
+
+        print(f"  Total Kaggle movies loaded: {len(records):,}")
+        return len(records)
+
+    def load_kaggle_datasets(self, datasets_dir: str = None) -> Dict[str, int]:
+        """Load all Kaggle datasets from the datasets directory"""
+        print("\n" + "=" * 70)
+        print(" " * 15 + "LOADING KAGGLE DATASETS")
+        print("=" * 70)
+
+        # Default to datasets/ in the same directory as this script
+        if datasets_dir is None:
+            datasets_dir = Path(__file__).parent / "datasets"
+        else:
+            datasets_dir = Path(datasets_dir)
+
+        counts = {
+            'spotify_songs': 0,
+            'movies': 0
+        }
+
+        # Load Spotify songs dataset
+        spotify_csv = datasets_dir / "final_dataset_V4.csv"
+        if spotify_csv.exists():
+            counts['spotify_songs'] = self.load_kaggle_spotify_songs(str(spotify_csv))
+
+        # Load movies dataset (it's actually a CSV despite .xls extension)
+        movies_csv = datasets_dir / "movies.xls"
+        if movies_csv.exists():
+            counts['movies'] = self.load_kaggle_movies(str(movies_csv))
+
+        print("\n" + "=" * 70)
+        print(" " * 15 + "KAGGLE DATASETS LOADING COMPLETE!")
+        print("=" * 70)
+        print(f"\n  Spotify songs: {counts['spotify_songs']:,}")
+        print(f"  Movies: {counts['movies']:,}")
+
+        return counts
 
     def load_all(self):
         """Load all data from the Spotify account export"""
